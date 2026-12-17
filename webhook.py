@@ -5,8 +5,11 @@ VERIFY=os.environ.get("WHATSAPP_VERIFY_TOKEN","mb-kitchen-verify")
 GEMINI=os.environ.get("GEMINI_API_KEY","")
 WA=os.environ.get("WHATSAPP_TOKEN","")
 PHONE="1519321657928008"
+HIST={}
 def reply(to,text):
- prompt=f"Ka zama Bashir mai sayarwa na MB KITCHEN AND MORE. Ka amsa kamar mutum na gaske a WhatsApp, Hausa mai sauqi, jimla 1 zuwa 2 kawai, kada ka ce kai AI ne, kada ka yi dogon bayani, kada ka kirkiro farashi ko kaya. Ka tambayi abin da kwastoma yake so a hankali. Kwastoma: {text}"
+ HIST[to]=(HIST.get(to,[])+[text])[-6:]
+ hist=" | ".join(HIST[to])
+ prompt=f"Ka zama Bashir mai sayarwa na MB KITCHEN AND MORE. Ka amsa kamar mutum na gaske a WhatsApp, Hausa mai sauqi, jimla 1 zuwa 2 kawai, kada ka ce kai AI ne, kada ka yi dogon bayani, kada ka kirkiro farashi ko kaya. Ka tambayi abin da kwastoma yake so a hankali. kada ka maimaita gaisuwa ko barka da zuwa idan an riga an gaisa, ka amsa abin da aka tambaya kawai cikin girmamawa da farin ciki, jimla 1-2. Tarihi: {hist} Kwastoma: {text}"
  try:
   req=urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",data=json.dumps({"contents":[{"parts":[{"text":prompt}]}]}).encode(),headers={"Content-Type":"application/json","x-goog-api-key":GEMINI})
   ans=json.load(urllib.request.urlopen(req,timeout=20))["candidates"][0]["content"]["parts"][0]["text"]
