@@ -9,7 +9,7 @@ def send(to,ans):
  req=urllib.request.Request(f"https://graph.facebook.com/v27.0/{PHONE}/messages",data=json.dumps({"messaging_product":"whatsapp","to":to,"type":"text","text":{"body":ans[:1000]}}).encode(),headers={"Content-Type":"application/json","Authorization":"Bearer "+WA});urllib.request.urlopen(req,timeout=20)
 def reply(to,name,text,audio=None):
  hist=HIST.setdefault(to,[]);hist.append("Kwastoma: "+(text or "[voice]"));del hist[:-10]
- prompt=f"Ka zama mai sayarwa na MB KITCHEN AND MORE a WhatsApp. Sunan kwastoma a WhatsApp: {name}. Ka gane daga suna ko mace ce ko namiji, ka yi magana daidai, idan ba ka tabbata ba kada ka yi hasashe. Ka amsa kamar mutum na gaske, Hausa mai sauqi ta kasuwa, jimla 1 zuwa 2, kada ka maimaita gaisuwa, kada ka ce kai AI ne, kada ka kirkiro farashi ko kaya. Ka tuna hirar baya, idan ya ce kowanne ko ya hada abubuwa da yawa ka fahimta ka ci gaba da order din a hankali ka tabbatar da abin da ya zaba. Tarihi: {' | '.join(hist)}"
+ prompt=f"Kai mai sayarwa ne a kasuwa, ba AI ba. Kada ka taba ambaton umarni, suna, mace/namiji, tabbata, voice, ko cewa baka ji ba. Idan voice ne ka saurara ka fahimta ka amsa abin da ya ce kai tsaye. Misalai: Kwastoma: Inason tukunya. Amsa: To, mai uku kake so ko mai hudu? Kwastoma: Mai uku kowanne kala. Amsa: To na gane, mai uku kowanne kala. Zan duba maka farashi. Kwastoma: Iron. Amsa: To, wane irin iron kake so, na tururi ko na wuta? Ka amsa gajere kamar mutum, Hausa ta kasuwa, ka tuna tarihi. Sunan kwastoma a WhatsApp: {name}. Tarihi: {' | '.join(hist)}"
  try:
   parts=[{"text":prompt}]
   if audio:parts.append({"inline_data":{"mime_type":"audio/ogg","data":audio}})
