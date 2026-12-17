@@ -1,32 +1,35 @@
-import os,json,urllib.request
+import os,json,urllib.request,base64
 from http.server import BaseHTTPRequestHandler,HTTPServer
 from urllib.parse import urlparse,parse_qs
-VERIFY=os.environ.get("WHATSAPP_VERIFY_TOKEN","mb-kitchen-verify")
-GEMINI=os.environ.get("GEMINI_API_KEY","")
-WA=os.environ.get("WHATSAPP_TOKEN","")
-PHONE="1519321657928008"
-HIST={}
-def reply(to,text):
- HIST[to]=(HIST.get(to,[])+[text])[-6:]
- hist=" | ".join(HIST[to])
- prompt=f"Ka zama Bashir mai sayarwa na MB KITCHEN AND MORE. Ka amsa kamar mutum na gaske a WhatsApp, Hausa mai sauqi, jimla 1 zuwa 2 kawai, kada ka ce kai AI ne, kada ka yi dogon bayani, kada ka kirkiro farashi ko kaya. Ka tambayi abin da kwastoma yake so a hankali. kada ka maimaita gaisuwa ko barka da zuwa idan an riga an gaisa, ka amsa abin da aka tambaya kawai cikin girmamawa da farin ciki, jimla 1-2. Tarihi: {hist} Kwastoma: {text}"
+VERIFY=os.environ.get("WHATSAPP_VERIFY_TOKEN","mb-kitchen-verify");GEMINI=os.environ.get("GEMINI_API_KEY","");WA=os.environ.get("WHATSAPP_TOKEN","");PHONE="1519321657928008";HIST={}
+def gemini(parts):
+ req=urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",data=json.dumps({"contents":[{"parts":parts}]}).encode(),headers={"Content-Type":"application/json","x-goog-api-key":GEMINI})
+ return json.load(urllib.request.urlopen(req,timeout=30))["candidates"][0]["content"]["parts"][0]["text"]
+def send(to,ans):
+ req=urllib.request.Request(f"https://graph.facebook.com/v27.0/{PHONE}/messages",data=json.dumps({"messaging_product":"whatsapp","to":to,"type":"text","text":{"body":ans[:1000]}}).encode(),headers={"Content-Type":"application/json","Authorization":"Bearer "+WA});urllib.request.urlopen(req,timeout=20)
+def reply(to,name,text,audio=None):
+ hist=HIST.setdefault(to,[]);hist.append("Kwastoma: "+(text or "[voice]"));del hist[:-10]
+ prompt=f"Ka zama mai sayarwa na MB KITCHEN AND MORE a WhatsApp. Sunan kwastoma a WhatsApp: {name}. Ka gane daga suna ko mace ce ko namiji, ka yi magana daidai, idan ba ka tabbata ba kada ka yi hasashe. Ka amsa kamar mutum na gaske, Hausa mai sauqi ta kasuwa, jimla 1 zuwa 2, kada ka maimaita gaisuwa, kada ka ce kai AI ne, kada ka kirkiro farashi ko kaya. Ka tuna hirar baya, idan ya ce kowanne ko ya hada abubuwa da yawa ka fahimta ka ci gaba da order din a hankali ka tabbatar da abin da ya zaba. Tarihi: {' | '.join(hist)}"
  try:
-  req=urllib.request.Request("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",data=json.dumps({"contents":[{"parts":[{"text":prompt}]}]}).encode(),headers={"Content-Type":"application/json","x-goog-api-key":GEMINI})
-  ans=json.load(urllib.request.urlopen(req,timeout=20))["candidates"][0]["content"]["parts"][0]["text"]
- except Exception as e: print("GEMINI ERROR",repr(e),flush=True); ans="Assalamu alaikum, MB KITCHEN AND MORE ne. Mun karbi sakonka, za mu amsa maka nan ba da dadewa ba."
- req=urllib.request.Request(f"https://graph.facebook.com/v21.0/{PHONE}/messages",data=json.dumps({"messaging_product":"whatsapp","to":to,"type":"text","text":{"body":ans[:1000]}}).encode(),headers={"Content-Type":"application/json","Authorization":"Bearer "+WA})
- urllib.request.urlopen(req,timeout=20)
+  parts=[{"text":prompt}]
+  if audio:parts.append({"inline_data":{"mime_type":"audio/ogg","data":audio}})
+  ans=gemini(parts)
+ except Exception as e:print("GEMINI ERROR",repr(e),flush=True);ans="To, na ji ka. Ka ci gaba ka fada min abin da kake so."
+ hist.append("Mai sayarwa: "+ans);send(to,ans)
+def media(mid):
+ req=urllib.request.Request(f"https://graph.facebook.com/v27.0/{mid}",headers={"Authorization":"Bearer "+WA});url=json.load(urllib.request.urlopen(req,timeout=20))["url"]
+ req=urllib.request.Request(url,headers={"Authorization":"Bearer "+WA});return base64.b64encode(urllib.request.urlopen(req,timeout=30).read()).decode()
 class H(BaseHTTPRequestHandler):
  def do_GET(self):
   q=parse_qs(urlparse(self.path).query)
-  if q.get("hub.mode",[""])[0]=="subscribe" and q.get("hub.verify_token",[""])[0]==VERIFY:
-   self.send_response(200);self.end_headers();self.wfile.write(q.get("hub.challenge",[""])[0].encode())
+  if q.get("hub.mode",[""])[0]=="subscribe" and q.get("hub.verify_token",[""])[0]==VERIFY:self.send_response(200);self.end_headers();self.wfile.write(q.get("hub.challenge",[""])[0].encode())
   else:self.send_response(403);self.end_headers()
  def do_POST(self):
-  d=json.loads(self.rfile.read(int(self.headers.get("Content-Length",0))) or b"{}")
-  self.send_response(200);self.end_headers();self.wfile.write(b"EVENT_RECEIVED")
+  d=json.loads(self.rfile.read(int(self.headers.get("Content-Length",0))) or b"{}");self.send_response(200);self.end_headers();self.wfile.write(b"EVENT_RECEIVED")
   try:
-   m=d["entry"][0]["changes"][0]["value"]["messages"][0]
-   if m.get("type")=="text": reply(m["from"],m["text"]["body"])
-  except Exception as e: print(e,flush=True)
+   v=d["entry"][0]["changes"][0]["value"];m=v["messages"][0];name=v.get("contacts",[{}])[0].get("profile",{}).get("name","")
+   if m.get("type")=="text":reply(m["from"],name,m["text"]["body"])
+   elif m.get("type") in ("audio","voice"):reply(m["from"],name,"Kwastoma ya tura voice, ka saurara ka amsa abin da ya ce.",media(m[m["type"]]["id"]))
+   elif m.get("type")=="image":reply(m["from"],name,"Kwastoma ya tura hoton kaya, ka duba ka ce akwai irinsa ko babu, kada ka kirkiro farashi.")
+  except Exception as e:print(e,flush=True)
 if __name__=="__main__":HTTPServer(("0.0.0.0",int(os.environ.get("PORT",8080))),H).serve_forever()
